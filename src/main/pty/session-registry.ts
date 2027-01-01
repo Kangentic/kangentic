@@ -155,6 +155,16 @@ export interface ManagedSession {
   hasUserInput?: boolean;
   /** Set by `SessionManager.setStartStalled` (see `Session.startStalled`). */
   startStalled?: boolean;
+  /** Set by `SessionManager.setStartSlow` (see `Session.startSlow`). */
+  startSlow?: boolean;
+  /**
+   * The shell's output showed it stopped short of the typed line (`shellLineStateOf`), so the
+   * launch is judged at `AGENT_START_CEILING_MS`, not at `UNRUN_LINE_CEILING_MS`. Never unset:
+   * the launch may already be judged on it. Set by `SessionManager.armUnrunLineLook`.
+   */
+  lineWaitOver?: boolean;
+  /** The sweep judged this launch at `UNRUN_LINE_CEILING_MS`, its line never run. Such a launch gets no retry. */
+  unrunLineCeilingPassed?: boolean;
   /**
    * A Design agent was sent a message in this run, so its activity is a turn and not its boot. For
    * one read by its hooks, a key is enough. `hasUserInput` cannot say it, since a resumed one starts
@@ -272,6 +282,13 @@ export interface ManagedSession {
    * with `agentCliPath` instead.
    */
   typedLine?: string | null;
+  /**
+   * The line the spawn typed, for every launch, a launcher's and an SSH host's included;
+   * null with no command. Only compared with what the terminal echoes, to tell a shell that
+   * still holds the line from one that dropped it (`shellLineStateOf`). Main-side only like
+   * `typedLine`, and never sent: it can hold the task's prompt.
+   */
+  typedLineEcho?: string | null;
   /**
    * The runs of text Kangentic sent this session that could be a session id
    * (`quotedIdTokens`): its command's, then each message's typed while its id is
@@ -604,6 +621,8 @@ export interface ManagedSessionSummary {
   exitCode: number | null;
   startBlockedReason: StartBlockedReason | null;
   suspendedBy: SuspendedBy | null;
+  /** See `Session.startSlow`, for the monitor card's footer. */
+  startSlow?: boolean;
   agentName: string | null;
   isolatedSwimlaneId: string | null;
   transient: boolean;
@@ -623,6 +642,11 @@ export interface ManagedSessionSummary {
   /** A Command Terminal's derived name, so the monitor row shows what the
    *  window title shows. Null for task agents and until one is derived. */
   commandTerminalLabel: string | null;
+}
+
+/** `startSlow` as it leaves main: only a running session has a start to be slow. */
+function startSlowOf(session: ManagedSession): true | undefined {
+  return (session.status === 'running' && session.startSlow === true) || undefined;
 }
 
 /**
@@ -659,6 +683,7 @@ export function toSession(session: ManagedSession): Session {
     commandTerminalRespawn: session.commandTerminalRespawn || undefined,
     hasUserInput: session.hasUserInput || undefined,
     startStalled: session.startStalled || undefined,
+    startSlow: startSlowOf(session),
     designAgentName: session.designAgentFor ? session.agentName ?? null : undefined,
     designAgentTurnStartedAt: session.designAgentTurnStartedAt ?? undefined,
     designAgentLastTurnMs: session.designAgentLastTurnMs ?? undefined,
@@ -925,6 +950,7 @@ export class SessionRegistry {
       exitCode: session.exitCode,
       startBlockedReason: session.startBlockedReason ?? null,
       suspendedBy: session.suspendedBy ?? null,
+      startSlow: startSlowOf(session),
       agentName: session.agentName ?? null,
       isolatedSwimlaneId: session.isolatedSwimlaneId ?? null,
       transient: session.transient,

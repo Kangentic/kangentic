@@ -16,7 +16,8 @@ import type { SessionManager } from './session-manager';
  *
  * A prompt no hook reports is read off the screen
  * (`SessionManager.automatedKeysScreenBlocker`). Claude's account prompt opens
- * after SessionStart, with its focus on "Exit Claude Code".
+ * after SessionStart, with its focus on "Exit Claude Code". The same check holds the
+ * keys of an agent that reports no start (Codex) while its shell has not started it.
  *
  * The cost is deliberate: a message meant for a running agent waits while a
  * foreground tool runs, and goes in between tool calls instead.

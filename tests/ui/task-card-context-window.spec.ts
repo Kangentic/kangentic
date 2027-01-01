@@ -300,4 +300,38 @@ test.describe('TaskCard context-window render gate', () => {
       await browser.close();
     }
   });
+
+  // A column that sets a model names it at the spawn, so a shell still waiting to run the agent\'s
+  // command drew an agent at 0% (#1424).
+  test('a slow start reads as starting in the card and the task window, then gives way to the model', async () => {
+    const { browser, page } = await launchWithState(makePreConfig({
+      usedPercentage: 0, usedTokens: 0, cacheTokens: 0, totalInputTokens: 0, totalOutputTokens: 0, contextWindowSize: 200000,
+    }));
+    const setStartSlow = (startSlow: boolean | undefined): Promise<void> => page.evaluate(({ sessionId, slow }) => {
+      const host = window as unknown as {
+        __zustandStores: { session: { getState: () => { sessions: Array<{ id: string }> } } };
+        __mockFireStatus: (id: string, session: unknown) => void;
+      };
+      const row = host.__zustandStores.session.getState().sessions.find((session) => session.id === sessionId);
+      host.__mockFireStatus(sessionId, { ...row, startSlow: slow });
+    }, { sessionId: SESSION_ID, slow: startSlow });
+    try {
+      const card = page.locator(`[data-swimlane-name="To Do"] [data-task-id="${TASK_ID}"]`);
+      const cardFooter = card.locator('[data-testid="usage-bar"]');
+      await expect(cardFooter).toContainText('Opus 4.8', { timeout: 15000 });
+
+      await setStartSlow(true);
+      await expect(cardFooter).toHaveText('Starting agent...');
+
+      await card.click();
+      const windowBar = page.locator('#window-layer-root [data-testid="usage-bar"]');
+      await expect(windowBar).toHaveText('Starting agent...');
+
+      await setStartSlow(undefined);
+      await expect(windowBar).toContainText('Opus 4.8');
+      await expect(cardFooter).toContainText('Opus 4.8');
+    } finally {
+      await browser.close();
+    }
+  });
 });

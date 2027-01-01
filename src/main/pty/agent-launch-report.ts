@@ -180,6 +180,21 @@ const SECONDS_BUCKETS: ReadonlyArray<{ below: number; label: string }> = [
   { below: 300, label: '60-300' },
 ];
 
+/** When a launch can be judged as never started, finer than `SECONDS_BUCKETS`, which reads 124 s and 240 s alike. */
+const START_WAIT_BUCKETS: ReadonlyArray<{ belowMs: number; label: string }> = [
+  { belowMs: 120_000, label: 'under_120' },
+  { belowMs: 150_000, label: '120_150' },
+  { belowMs: 180_000, label: '150_180' },
+  { belowMs: 240_000, label: '180_240' },
+];
+
+/** How long a launch was waited on before it was judged, as the `start_wait_s` tag. */
+function startWaitTag(session: Pick<ManagedSession, 'startedAt'>): string {
+  const elapsedMs = Date.now() - Date.parse(session.startedAt);
+  if (!Number.isFinite(elapsedMs)) return 'unknown';
+  return START_WAIT_BUCKETS.find((bucket) => elapsedMs < bucket.belowMs)?.label ?? 'over_240';
+}
+
 function secondsBucket(milliseconds: number): string {
   const seconds = milliseconds / 1000;
   return SECONDS_BUCKETS.find((bucket) => seconds < bucket.below)?.label ?? '>300';
@@ -1218,6 +1233,7 @@ export function classifiedOutputOf(session: ManagedSession, rawScrollback: strin
   const { agentParser, typedLine } = session;
   const typed: TypedInput = {
     typedLine,
+    typedLineEcho: session.typedLineEcho,
     commandHead: session.agentCliPath,
     userTyped: session.hasUserInput === true,
     onHost: Boolean(session.hostId),
@@ -1261,9 +1277,9 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
   const { session, stage, readOutput, extraTags, onlyWhenIdentified, agentProcess, unwatched } = failure;
   if (session.launchFailureNoted === true) return;
   session.launchFailureNoted = true;
-  // `never_started` says when the shell ran the line, since a line that ran late is
-  // judged later (`launchStartBoundMs`, Sentry DESKTOP-2E).
-  const typedLine: LaunchTags = stage === 'never_started' ? { typed_line_s: typedLineTag(session) } : {};
+  // `never_started` says when the shell ran the line and how long the launch was waited on,
+  // since both move when it is judged (`launchStartBoundMs`, Sentry DESKTOP-2E).
+  const typedLine: LaunchTags = stage === 'never_started' ? { typed_line_s: typedLineTag(session), start_wait_s: startWaitTag(session) } : {};
   const tags = { ...launchTagsOf(session), ...typedLine, ...extraTags };
   // Checked at the judgment, beside the ring's read. With no ring to read the
   // report goes at once, so it takes the last answer instead (`networkAtJudgeTags`).
@@ -2105,9 +2121,9 @@ function afterPromptTag(session: ManagedSession, capturedAt: number): string {
  * silent for a minute and gave its id with its first stream line). An agent
  * that drew early and gave its id late, output at 4 s and the id at 64 s, is
  * still late. Output that lands more than the settle after the id is not the
- * output that carried it. `AgentOutputTracker` scans to `AGENT_START_CEILING_MS`
- * (two minutes), past the overlay's ready ceiling, so output a minute in is
- * still noted; an agent silent past two minutes has no `agentOutputAt` and
+ * output that carried it. `AgentOutputTracker` scans to `UNRUN_LINE_CEILING_MS`
+ * (four minutes), past the overlay's ready ceiling, so output a minute in is
+ * still noted; an agent silent past four minutes has no `agentOutputAt` and
  * reports.
  */
 function capturedOnTimeByOutput(session: ManagedSession, capturedAt: number): boolean {
@@ -2178,7 +2194,7 @@ export function exitFactTags(session: ManagedSession): LaunchTags {
 /**
  * When the agent ended. A PTY that exited on its own ended with it. A shell the
  * agent-absence sweep retired outlived it, and the sweep judges a launch with no
- * sign it ran only at its 120 s start ceiling: Codex 0.171.0 dead 6 s in under
+ * sign it ran only at its start bound, 2 minutes or more in: Codex 0.171.0 dead 6 s in under
  * PowerShell was killed 116 s after it ran (task #1182). The shell printed its
  * prompt as the agent ended, so its last output is that moment. A last output
  * from before the agent ran tells nothing about its end, so the exit stands.
@@ -2322,7 +2338,7 @@ function exitedAtPrintWithNoConversation(
  * and not one whose output named a cause (`launchFailureIdentifiedAt`). The timer and
  * the sweep judge those, and the sweep's pause reads `launchFailureNoted`, so this
  * route must not take the launch report first. The sweep also judges a launch with only
- * a stand-in, at its start bound, minutes before this ceiling. The timer does not, so
+ * a stand-in, at its start bound, before this ceiling. The timer does not, so
  * where no sweep runs this route is that launch's only report.
  */
 function neverRanAtCeiling(
@@ -2399,8 +2415,8 @@ function windowOutputClassTag(print: SessionIdPrint): Record<string, string> {
 
 /**
  * How long the agent lived by the same measure the death-at-start route uses (`agentEndedAt`), beside
- * `agent_ran_for_s`, which counts to the PTY's end. A shell the sweep retired outlives its agent by up
- * to two minutes, so the two differ exactly where DESKTOP-36 could not tell a death at start from a miss.
+ * `agent_ran_for_s`, which counts to the PTY's end. A shell the sweep retired can outlive its agent
+ * by minutes, so the two differ exactly where DESKTOP-36 could not tell a death at start from a miss.
  */
 function agentLifeTag(session: ManagedSession): string {
   if (typeof session.agentRanAt !== 'number') return 'not_run';
@@ -2745,9 +2761,9 @@ function reportExitedWithNoConversation(
  * A zsh whose instant prompt draws at once can run the line 19 s after the spawn
  * while the rest of its profile loads (Sentry DESKTOP-2J on 0.67.0). Kept in
  * memory only and never sent: the key holds the shell's configured path. A time
- * at or past `AGENT_START_CEILING_MS` is not kept: a line that ran that late
- * waited on something other than the profile (a machine asleep after the
- * spawn), and as the slowest it would keep every later stop of that shell from
+ * at or past `AGENT_START_CEILING_MS` is not kept. A line that late came from a
+ * very slow shell or a machine that slept after the spawn, and the time cannot
+ * say which. As the slowest it would keep later stops of that shell from
  * reporting for the rest of the run.
  */
 const slowestTypedLineMs = new Map<string, number>();

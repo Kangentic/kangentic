@@ -7,13 +7,15 @@ sources:
   - resource: src/main/activity-engine/background-shell/watcher.ts
   - resource: src/main/activity-engine/background-shell/process-tree.ts
   - resource: src/main/pty/session-manager.ts
-    title: isAgentAbsenceCandidate, retireAgentlessSession, armLaunchStartBound, checkPendingLaunchOutput, canTreeJudgeAgent, judgesByIdentifiedOutput, isHostLaunchFailureIdentified, isHostPromptBack, isOnSshHost, armUnjudgedLaunchCheck, noteLinkRestored, getLaunchOutput and noteAgentProcessBeforeEnd
+    title: isAgentAbsenceCandidate, retireAgentlessSession, launchStartBoundMs, armLaunchStartBound, armUnrunLineLook, checkPendingLaunchOutput, canTreeJudgeAgent, judgesByIdentifiedOutput, isHostLaunchFailureIdentified, isHostPromptBack, isOnSshHost, armUnjudgedLaunchCheck, noteLinkRestored, getLaunchOutput and noteAgentProcessBeforeEnd
   - resource: src/main/pty/session-registry.ts
-    title: launchFailureIdentifiedAt, agentCliPath and agentProcessAtEnd
+    title: launchFailureIdentifiedAt, lineWaitOver, startSlow, agentCliPath and agentProcessAtEnd
   - resource: src/main/pty/agent-launch-report.ts
   - resource: src/main/pty/host/agent-process-presence.ts
   - resource: src/main/pty/lifecycle/agent-output-tracker.ts
-    title: AGENT_START_CEILING_MS
+    title: AGENT_START_CEILING_MS and UNRUN_LINE_CEILING_MS
+  - resource: src/main/pty/launch-output-class.ts
+    title: shellLineStateOf
   - resource: src/main/pty/buffer/pty-buffer-manager.ts
     title: ownOutputStartIndex
   - resource: src/main/ipc/helpers/resume-miss.ts
@@ -87,13 +89,13 @@ undelivered. A later retry on the same install ran its agent 14s after spawn.
 So every launch now waits the same way. Past the grace, a session is a candidate when its agent
 made a sign of its own (`hasAgentOwnRunEvidence`: its SessionStart, its first alt-screen entry, a
 hook line or an event of its own, an id it reported), or its start bound has passed (`AGENT_START_CEILING_MS`, 2 minutes, declared in
-`agent-output-tracker.ts`, or later for a line that ran late, below), or its output already names a
+`agent-output-tracker.ts`, or later for a line that ran late or has not run yet, both below), or its output already names a
 cause (`launchFailureIdentifiedAt`). A launch that failed in words the classifier knows is still
 judged at the grace: a conversation the CLI could not find, a line the shell refused as too long, a missing
 command path. `checkPendingLaunchOutput` reads the launch's own output once at the grace (a timer
 armed at spawn) and again on new output after it, one read at a time. After each read it waits 2s,
 or half the time the launch has spent past the grace if that is longer, so an agent with no hooks
-that streams output for the whole bound costs about ten reads. "Own" is `getLaunchOutput`: the raw
+that streams output for the whole bound costs about ten reads. The wait stops growing at 45s. "Own" is `getLaunchOutput`: the raw
 ring without the bytes a retry or resume carried over from the session it replaced, whose boundary
 the pty host's buffer manager moves with every trim (`ownOutputStartIndex`), so the last launch's
 failure line never judges this one. The launch report reads the same. It classifies the output
@@ -133,7 +135,8 @@ did before. Waiting whenever a line is pending would hold every healthy start to
 whose clear is not recognized, since that shell never shows its line.
 
 The cost is an adapter that shows nothing of its own (no hooks, no alt screen): its agent exiting
-inside the first two minutes is counted until the start bound, as a Command Terminal's always was. A
+inside the first two minutes is counted until the start bound, as a Command Terminal's always was. On
+a shell whose clear is not recognized and whose prompt is not either, that is 4 minutes. A
 launch that failed with no words the classifier knows waits for that bound before its retry. At the
 bound, an adapter that does not report its start exits with no pause, even when its line never ran.
 An unset `agentOutputAt` is not proof there, because a shell whose clear is not recognized never sets
@@ -153,11 +156,51 @@ timer was armed, so each timer asks again as it fires and waits out what is left
 The grace is 60s and not the 30s spawn grace for two reasons. The launch above had already been
 silent for 24s, so 30s would have given it 6s more, where 60s is over 6 times what its retry took.
 And the wait between output reads reaches 45s by the ceiling, so a shorter grace could end before
-a read owed at the ceiling was made. A read made after the ceiling waits longer still, so a cause
-printed late in the grace may be read only by the launch report. A line that ran in the first minute
-is judged at the ceiling as before, as is a line that never ran, and no launch waits past 3 minutes.
-The tracker stops looking for the line at the ceiling, so a line that runs later than that moves nothing. The cost is
-a late launch that failed in words nobody classified: its bare shell stays up to 60s longer.
+a read owed at the ceiling was made. A line that ran in the first minute is judged at the ceiling as
+before. The cost is a late launch that failed in words nobody classified: its bare shell stays up to
+60s longer.
+
+**A line that has not run yet is waited on for 4 minutes.** On 0.77.0 a Windows PowerShell on a
+throttled CPU had echoed the typed line and not run it at about 124s (Sentry DESKTOP-2E, DESKTOP-99
+and DESKTOP-9A, GitHub #1424). The launch was stopped there, and the one retry started an equally
+slow shell from zero and went the same way. So while the line has not run, the bound is
+`UNRUN_LINE_CEILING_MS` (4 minutes from the spawn). A line that runs inside it gets the 60s grace
+above, so the longest wait is 5 minutes, which is where the session-id ceiling sits
+(`SESSION_ID_CAPTURE_CEILING_MS`). No report says when the incident's line would have run, so the 4
+minutes is a judgment. `AgentOutputTracker` looks for the line for the same 4 minutes.
+
+A shell that has stopped will never run the line, and it is still judged at 2 minutes.
+`shellLineStateOf` (`launch-output-class.ts`) reads the launch's output and answers `stopped` for a
+bare prompt, a question, or a line the shell refused. Everything else is `waiting`: nothing printed,
+a banner, or the echoed line with no handoff after it. Once the handoff clear is there the line ran,
+so an agent's own question is never read as the shell's. An echoed line that wraps is matched
+against the line that was typed (`typedLineEcho`, kept in main and never sent), because a wrapped
+row can end on the prompt's own question mark.
+
+`armUnrunLineLook` asks from 110s, then every 5s. It takes `stopped` only from output that has been
+quiet for 60s (`SHELL_STOPPED_QUIET_MS`). PowerShell draws its prompt before it reads the line
+waiting for it, 2.7s and 3.4s before in the measurement below, on a fast computer. A shell that
+stopped in its first minute has been quiet that long by 2 minutes, so an ordinary failure is
+reported no later than before. One that stops later is judged once its 60s are up. The answer sticks
+(`lineWaitOver`), so a launch already judged is not taken back. A read that fails ends nothing. The
+cost is a launch that failed under a prompt the classifier does not recognize: it is reported after 4
+minutes, not 2.
+
+Past 2 minutes the card says "Starting agent..." (or "Resuming agent...") while the wait goes on
+(`Session.startSlow`, pushed on `session-changed`). A column that sets a model names it at the spawn,
+so without the flag the card showed that model at 0%. The flag clears when the line runs, the agent
+shows a sign, or the wait ends.
+
+The stale-thinking watchdog, due after 3 minutes of silence, is held until the line runs or the
+wait ends (`isActivityHeld`), or the task would read idle before its agent started. An
+automated message waits in the [automated keys guard](../automations/command-injection.md) until
+the shell has started the agent, so it is never typed into the waiting shell.
+
+A launch that waits out the whole 4 minutes is not retried, because the same shell would cost
+another 4. `mayRetryLaunch` says no, and the card shows the failed start with Resume. Every other
+failed launch keeps its one retry. A retry never runs beside the first launch: the sweep ends the
+first shell before it is decided. A shell that exits while it is waited on is reported as
+`shell_exit`, as at any other time.
 
 **Measured: the line is late, never lost.** `scripts/probe-powershell-slow-shell-typed-line.js`
 spawns `powershell.exe -NoLogo` through a real ConPTY with the app's console-list patch, types a
@@ -182,7 +225,20 @@ the quoting writes as `'` on purpose (`escapeForDoubleQuotedShell`). The last co
 finding: `AgentOutputTracker` stopped scanning 15s after the first chunk (the overlay's
 `AGENT_READY_CEILING_MS`), so a line that ran later never set `agentOutputAt`. The launch then
 logged no `typed_line_ran` and read `shell_printed=before_launch`, which is what install A's
-retry that worked showed. The tracker now scans to `AGENT_START_CEILING_MS`.
+retry that worked showed. The tracker now scans to `UNRUN_LINE_CEILING_MS`.
+
+The probe also reads the output through `shellLineStateOf` every 10s, as the start bound does.
+Windows PowerShell 5.1 with a 7,649-byte line, both prompts whole:
+
+| Shell held | Prompt drawn | First key of the line echoed | Typed-line detector | Agent started | Line state during the hold |
+|---|---|---|---|---|---|
+| 20 s | 22.4 s | 25.2 s | 26.1 s | 27.2 s | `waiting` |
+| 150 s | 150.7 s | 154.1 s | 155.2 s | 157.1 s | `waiting` |
+
+Between the prompt and the first key the state reads `stopped`, which is what the 60s of quiet is
+for. The held shell echoed nothing, where the incident's had its line on the screen. A sleeping
+profile is not a throttled CPU, so that half was not reproduced here, and the unit tests cover it
+with the echoed line.
 
 ## Command Terminals
 
@@ -564,8 +620,8 @@ a session id reaches the launch report as `stage:
 agent_exited` with cause `no_conversation`, from the session-id outcome rather than from this
 sweep (`exitedWithNoConversation`). The retirement's kill is not a deliberate stop to that check:
 it carries `overrideExitCode` 0, the CLI's own end seen late, while any other `kill()` that keeps
-the row does not count. Seen late is the catch: a launch with no sign it ran is judged only at the
-120 s start ceiling, so the minute is counted to the shell's last output (`lastOutputAt`, its prompt
+the row does not count. Seen late is the catch: a launch with no sign it ran is judged only at its
+start bound, 2 minutes or more in, so the minute is counted to the shell's last output (`lastOutputAt`, its prompt
 as the agent ended), not to the kill. A last output from before the agent ran tells nothing about
 its end, so the exit time stands then. Codex 0.171.0 dead 6 s in under PowerShell was killed 116 s
 after it ran (task #1182). The minute can still miss one: the sweep retires a shell only after two
@@ -616,8 +672,8 @@ in usage analytics ([Error reporting](../../telemetry/error-reporting.md)). A ta
 way still pauses, so it keeps its Resume for after the user signs in.
 
 **A shell the sweep cannot judge gets a timer.** Where `canTreeJudgeAgent` is false (a WSL shell, a
-session on an SSH host, or the watcher off), a timer at the start ceiling, 120 s, or at the
-later bound of a line the shell ran late, reports `never_started` with `judge: timer` for a launch with no evidence, from an adapter that reports its
+session on an SSH host, or the watcher off), a timer at the same start bound (2 minutes, or later
+for a line that ran late or has not run) reports `never_started` with `judge: timer` for a launch with no evidence, from an adapter that reports its
 start. It only reports. Nothing here saw
 the agent gone, so it pauses nothing. It reports nothing for a host session whose link is down.
 

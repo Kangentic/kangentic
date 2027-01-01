@@ -249,10 +249,11 @@ export interface ActivityEngineOptions {
   /** Time source - injectable for tests. */
   now?: () => number;
   /**
-   * True while nothing can reach the engine for this session, so silence proves nothing: the
-   * session runs on an SSH host and its link is down (#913). A watchdog that is due waits instead
-   * of forcing idle, and asks again every `HELD_WATCHDOG_RECHECK_MS`. The caller resets the
-   * liveness anchor when the hold ends (`markThinkingSignal`).
+   * True while this session's silence proves nothing: it runs on an SSH host and its link is down
+   * (#913), or its shell has not run the line that starts the agent. A watchdog that is due waits
+   * instead of forcing idle, and asks again every `HELD_WATCHDOG_RECHECK_MS`. After a link drop the
+   * caller resets the liveness anchor (`markThinkingSignal`). After a slow start the line's own
+   * output does.
    */
   isHeld?: (sessionId: string) => boolean;
 }

@@ -44,7 +44,7 @@ const HOST_EXIT_MARGIN_MS = 200;
 /** How long a terminal its host says is gone has for its own exit to arrive, behind the session's last hook records. */
 const GONE_TERMINAL_EXIT_WAIT_MS = 2_000;
 import { FirstOutputTracker } from './lifecycle/first-output-tracker';
-import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
+import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS, UNRUN_LINE_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from './lifecycle/adapter-lifecycle';
 import { safeKillPty } from './lifecycle/pty-kill';
 import { DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS, performSpawn, type RejoinSpawn } from './lifecycle/session-spawn-flow';
@@ -143,7 +143,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
-import { shellAtBarePrompt } from './launch-output-class';
+import { shellAtBarePrompt, shellLineStateOf } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapRequest, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -617,12 +617,30 @@ const AGENT_SPAWN_GRACE_MS = 30_000;
  * times the silence it had shown and over 6 times what the retry took. It covers
  * only the time to a live process, since the sweep leaves a shell with one alone.
  *
- * It is also longer than `launchOutputCheckIntervalMs` ever is by the ceiling
- * (45 s), so a read owed at the ceiling comes before the launch is judged. A read
- * made after the ceiling waits longer, so output past it can go unread until the
- * launch report reads it.
+ * It is also longer than `launchOutputCheckIntervalMs` ever is (45 s), so a read
+ * owed to what the line printed comes before the launch is judged.
  */
 const LATE_LINE_START_GRACE_MS = 60_000;
+
+/**
+ * How long a shell that looks stopped (`shellLineStateOf`) must print nothing before the wait
+ * for its typed line ends.
+ *
+ * Windows PowerShell draws its prompt before it reads the line that waits for it: 2.7 s and
+ * 3.4 s before, after a profile of 20 s and 150 s, on a fast computer
+ * (`scripts/probe-powershell-slow-shell-typed-line.js`). The computers this wait is for are
+ * many times slower. A long quiet costs an ordinary failure nothing, since a shell that stops in
+ * its first minute is still judged at `AGENT_START_CEILING_MS`.
+ */
+const SHELL_STOPPED_QUIET_MS = 60_000;
+
+/**
+ * When the first look at a line that has not run comes, and how often it repeats. The first is
+ * early enough for its read to answer by `AGENT_START_CEILING_MS`. A look is a few field reads,
+ * and it asks the host for the output only when that is new and quiet.
+ */
+const UNRUN_LINE_FIRST_LOOK_MS = AGENT_START_CEILING_MS - 10_000;
+const UNRUN_LINE_LOOK_INTERVAL_MS = 5_000;
 
 /**
  * The shortest wait before the start bound reads a pending launch's output
@@ -635,11 +653,13 @@ const LAUNCH_OUTPUT_CHECK_INTERVAL_MS = 2_000;
  * The wait after a read, which grows to half the time spent past the grace.
  * An agent with no hooks that streams output for the whole bound costs about
  * ten reads, not one every 2 s. A failed launch goes quiet, so the read that
- * follows its last output still comes, a little later.
+ * follows its last output still comes, a little later. It stops growing at the
+ * 45 s it reaches by `AGENT_START_CEILING_MS`, under `LATE_LINE_START_GRACE_MS`.
  */
 function launchOutputCheckIntervalMs(elapsedMs: number | null): number {
   if (elapsedMs === null) return LAUNCH_OUTPUT_CHECK_INTERVAL_MS;
-  return Math.max(LAUNCH_OUTPUT_CHECK_INTERVAL_MS, (elapsedMs - AGENT_SPAWN_GRACE_MS) / 2);
+  const untilCeilingMs = Math.min(elapsedMs, AGENT_START_CEILING_MS);
+  return Math.max(LAUNCH_OUTPUT_CHECK_INTERVAL_MS, (untilCeilingMs - AGENT_SPAWN_GRACE_MS) / 2);
 }
 
 /** Epoch ms a session spawned, or null when its start time does not parse. */
@@ -655,20 +675,27 @@ function launchElapsedMs(session: ManagedSession): number | null {
 }
 
 /**
- * When a launch that shows no sign of its agent is judged, in ms from its spawn:
- * the later of `AGENT_START_CEILING_MS` and `LATE_LINE_START_GRACE_MS` after the
- * shell ran its typed line. Every place that asks "is this launch's bound up" asks
- * here. It moves when the line runs, so a timer armed for it asks again as it fires.
+ * When a launch that shows no sign of its agent is judged, in ms from its spawn.
+ * Every place that asks "is this launch's bound up" asks here.
  *
- * A line stamped at or past the ceiling moves nothing. `AgentOutputTracker` counts
- * from the first chunk, so a stamp can land just after the launch was judged.
- * `noteTypedLineRan` leaves the same lines out.
+ * - The shell ran the typed line: the later of `AGENT_START_CEILING_MS` and
+ *   `LATE_LINE_START_GRACE_MS` after the line.
+ * - It has not: `UNRUN_LINE_CEILING_MS`, or `AGENT_START_CEILING_MS` once its output
+ *   showed it stopped (`lineWaitOver`, `armUnrunLineLook`).
+ *
+ * It moves when the line runs and when the wait ends, either way, so a timer armed for
+ * it looks again every few seconds past `AGENT_START_CEILING_MS`.
+ *
+ * A line stamped once the wait for it was over moves nothing, so a launch already judged
+ * stays judged. `AgentOutputTracker` counts from the first chunk, so a stamp can land
+ * just past either ceiling.
  */
 function launchStartBoundMs(session: ManagedSession): number {
+  const unrunLineBoundMs = session.lineWaitOver === true ? AGENT_START_CEILING_MS : UNRUN_LINE_CEILING_MS;
   const startedAtMs = launchStartedAtMs(session);
-  if (startedAtMs === null || typeof session.agentOutputAt !== 'number') return AGENT_START_CEILING_MS;
+  if (startedAtMs === null || typeof session.agentOutputAt !== 'number') return unrunLineBoundMs;
   const lineRanAfterMs = session.agentOutputAt - startedAtMs;
-  if (lineRanAfterMs >= AGENT_START_CEILING_MS) return AGENT_START_CEILING_MS;
+  if (lineRanAfterMs >= unrunLineBoundMs) return unrunLineBoundMs;
   return Math.max(AGENT_START_CEILING_MS, lineRanAfterMs + LATE_LINE_START_GRACE_MS);
 }
 
@@ -1373,10 +1400,12 @@ export class SessionManager extends EventEmitter {
       },
       isTaskOpen: (sessionId) => this.isTaskOpen(sessionId),
       // Silence from a session on a host whose link is down is not a stuck agent (#913): no hook and no
-      // output can arrive, and its agent goes on running there.
+      // output can arrive, and its agent goes on running there. Nor is silence from a shell that has
+      // not run the typed line: no agent is there yet, and its wait (4 minutes) outlasts the
+      // watchdog's (3), so the task would read idle, and notify, before its agent started.
       isActivityHeld: (sessionId) => {
         const session = this.registry.get(sessionId);
-        return session !== undefined && this.isOnHostWithLinkDown(session);
+        return session !== undefined && (this.isOnHostWithLinkDown(session) || this.isLaunchLinePending(sessionId));
       },
       // The idle sweep's suspend. A task's agent is NOT suspended here: the
       // 'idle-timeout' listener (ipc/handlers/sessions.ts) pauses it through
@@ -1656,6 +1685,7 @@ export class SessionManager extends EventEmitter {
           launchedSession.agentOutputAt = Date.now();
           logLaunchStep(launchedSession, 'typed_line_ran');
           noteTypedLineRan(launchedSession);
+          this.setStartSlow(launchedSession, false);
           // The stand-in kept back above counts from here, so whoever waits on it is told.
           if (launchedSession.reportsAgentStart === true && typeof launchedSession.agentHookObservedAt === 'number') {
             this.noteAgentRan(launchedSession, 'synthetic_event');
@@ -2250,8 +2280,8 @@ export class SessionManager extends EventEmitter {
    * Where the sweep cannot judge a session (`canTreeJudgeAgent`), a launch that
    * never started would otherwise never be noticed. A timer sees it instead, and
    * only reports: it pauses nothing, because nothing here saw the agent gone.
-   * A line the shell ran late moves the bound (`launchStartBoundMs`), so the
-   * timer waits out what is left of it.
+   * It follows the sweep's own bound (`launchStartBoundMs`), which can move, so past
+   * `AGENT_START_CEILING_MS` it looks again every few seconds.
    */
   private armUnjudgedLaunchCheck(sessionId: string): void {
     const session = this.registry.get(sessionId);
@@ -2264,7 +2294,7 @@ export class SessionManager extends EventEmitter {
         if (this.isHiddenUntilAdopted(sessionId) || !launchNeverStarted(session)) return;
         const remainingMs = launchStartBoundMs(session) - (launchElapsedMs(session) ?? Infinity);
         if (remainingMs > 0) {
-          arm(remainingMs);
+          arm(Math.min(remainingMs, UNRUN_LINE_LOOK_INTERVAL_MS));
           return;
         }
         // A host's hooks wait on the host while its link is down, so a healthy
@@ -2281,8 +2311,9 @@ export class SessionManager extends EventEmitter {
    * May this failed launch get its one retry? Only with no sign the agent ran,
    * so no prompt runs twice and no second paid turn starts, and no cause the
    * adapter identified as the user's, and no line the shell refused as too long,
-   * neither of which a second launch can fix. A cause nobody identified retries,
-   * since it may be ours. Asked after the pause, since a late hook can land while
+   * neither of which a second launch can fix, and no wait to the end for a line that
+   * never ran: the same shell would take the same four minutes again. A cause nobody
+   * identified retries, since it may be ours. Asked after the pause, since a late hook can land while
    * the session goes down, and it waits for the output read the report posted. A
    * retry is never retried. A shell that died before its typed line ran proves
    * the agent never started whatever its adapter reports. A stand-in the shell's
@@ -2293,7 +2324,7 @@ export class SessionManager extends EventEmitter {
    */
   async mayRetryLaunch(sessionId: string): Promise<boolean> {
     const session = this.registry.get(sessionId);
-    if (!session || session.startPath === 'retry') return false;
+    if (!session || session.startPath === 'retry' || session.unrunLineCeilingPassed === true) return false;
     const outputClass = await session.launchOutputRead;
     if (outputClass && isLaunchRetryPointless(outputClass)) return false;
     if (isShuttingDown()) return false;
@@ -2528,6 +2559,7 @@ export class SessionManager extends EventEmitter {
 
   /** The agent showed it ran, once. On a retry, that makes this launch a recovery. */
   private noteAgentRan(session: ManagedSession, by: AgentRanSignal): void {
+    if (!typedLineUnseen(session)) this.setStartSlow(session, false);
     if (typeof session.agentRanAt === 'number') return;
     session.agentRanAt = Date.now();
     session.agentRanBy = by;
@@ -3952,6 +3984,7 @@ export class SessionManager extends EventEmitter {
         this.armAgentReadyCeiling(id);
         this.armUnjudgedLaunchCheck(id);
         this.armLaunchStartBound(id);
+        this.armUnrunLineLook(id);
       }
       if (session.status === 'running' && input.resuming && !input.transient && !rejoin) {
         this.announceResumed(id, input.agentSessionId ?? null, input.resumedBy ?? 'user');
@@ -5439,8 +5472,8 @@ export class SessionManager extends EventEmitter {
    *   genuinely expected. A SLOW-STARTING agent is not in it: its process
    *   exists, it just has not drawn its first frame.
    * - a launch with no evidence its agent ran, short of `launchStartBoundMs`
-   *   (the start bound: `AGENT_START_CEILING_MS`, or a grace after a line the
-   *   shell ran late): a shell slower than the grace to reach the agent
+   *   (the start bound: `AGENT_START_CEILING_MS`, a grace after a line the
+   *   shell ran late, or `UNRUN_LINE_CEILING_MS` while it may still run it): a shell slower than the grace to reach the agent
    *   command shows the same empty tree as an agent that exited. Judged then, a
    *   Command Terminal is ended outright, and a task is paused and retried while
    *   its typed line is still waiting to run, which is what a Windows
@@ -5458,8 +5491,8 @@ export class SessionManager extends EventEmitter {
    *   the wait for an agent that shows nothing (a PTY-only adapter, a launch that
    *   failed in words nobody classified), which would otherwise stay a bare
    *   shell forever. The cost is that such an adapter's agent, exiting inside
-   *   its first two minutes, is counted until the bound, at most a minute past
-   *   the ceiling.
+   *   its first two minutes, is counted until the bound: two minutes, or four
+   *   under a shell whose clear and prompt are both unrecognized.
    * - a session on an SSH host: the watcher has no tree for it, so it is a
    *   candidate only when its adapter reports its start and showed none, and
    *   its output names a cause or shows the shell's prompt back, past the
@@ -5517,8 +5550,8 @@ export class SessionManager extends EventEmitter {
    * check covers the rest). At the grace, read its output once,
    * since a shell that failed early may print nothing after it. At the
    * ceiling, ask the sweep to look now, so a launch that never showed its agent
-   * is judged within seconds of the bound rather than at the 60 s cadence. A
-   * line the shell ran late moves the bound, so that look waits for it instead.
+   * is judged within seconds of the bound rather than at the 60 s cadence. The
+   * bound can move past the ceiling, so that look repeats every few seconds until it is up.
    * Both re-check the row, which a respawn or removal may have replaced.
    *
    * A launch on an SSH host gets the grace read too, since its output is all
@@ -5553,13 +5586,81 @@ export class SessionManager extends EventEmitter {
       if (session.status !== 'running' || session.pty === null) return;
       if (hasAgentOwnRunEvidence(session)) return;
       const boundMs = launchStartBoundMs(session);
-      if (Date.now() < startedAtMs + boundMs) {
-        arm(boundMs, lookAtBound);
+      const elapsedMs = Date.now() - startedAtMs;
+      if (elapsedMs < boundMs) {
+        arm(Math.min(boundMs, elapsedMs + UNRUN_LINE_LOOK_INTERVAL_MS), lookAtBound);
         return;
       }
       this.telemetry.requestAgentAbsenceCheck(sessionId);
     };
     arm(AGENT_START_CEILING_MS, lookAtBound);
+  }
+
+  /**
+   * Look at a launch whose shell has not run the typed line, from just before
+   * `AGENT_START_CEILING_MS` until the line runs, the agent shows a sign, or the bound is up.
+   * A throttled Windows PowerShell had the line on its screen at 124 s and was stopped there, and
+   * the retry started the same slow shell over (Sentry DESKTOP-2E on 0.77.0).
+   *
+   * Each look does two things. It ends the wait (`lineWaitOver`) for a shell its output shows
+   * stopped, once that output has been quiet for `SHELL_STOPPED_QUIET_MS`. And past the ceiling it
+   * marks a launch still waiting as slow, for its card (`Session.startSlow`).
+   *
+   * Output is read once it is quiet and only when it is new since the last read, so a shell that
+   * printed nothing is waited on without a read. A read that fails ends nothing and is made again.
+   * Unlike `checkPendingLaunchOutput` it runs wherever the launch is, since the unjudged-launch
+   * check follows the same bound.
+   */
+  private armUnrunLineLook(sessionId: string): void {
+    const session = this.registry.get(sessionId);
+    if (!session?.agentParser || !typedLineUnseen(session)) return;
+    let readThroughAt: number | null = null;
+    const lookAgainIn = (delayMs: number): void => {
+      const timer = setTimeout(() => { void look(); }, Math.max(0, delayMs));
+      if (typeof timer.unref === 'function') timer.unref();
+    };
+    const mayStillRun = (): boolean => this.registry.get(sessionId) === session && this.isLaunchLinePending(sessionId);
+    const look = async (): Promise<void> => {
+      const lastOutputAt = session.lastOutputAt ?? null;
+      const isQuiet = lastOutputAt !== null && Date.now() - lastOutputAt >= SHELL_STOPPED_QUIET_MS;
+      if (mayStillRun() && isQuiet && lastOutputAt !== readThroughAt && !this.isOnHostWithLinkDown(session)) {
+        try {
+          const rawScrollback = await this.getLaunchOutput(sessionId);
+          const isStopped = shellLineStateOf(rawScrollback, session.typedLineEcho) === 'stopped';
+          // Output that landed during the read is not in the answer, so it is read later.
+          if (session.lastOutputAt === lastOutputAt) {
+            readThroughAt = lastOutputAt;
+            if (isStopped && typedLineUnseen(session)) session.lineWaitOver = true;
+          }
+        } catch (error) {
+          // report-ok: the host could not hand over the launch output, down or restarting. The next look reads again.
+          console.warn(
+            `[START_BOUND] Unrun line look failed for ${sessionId.slice(0, 8)}:`,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
+      if (!mayStillRun() || session.lineWaitOver === true) {
+        this.setStartSlow(session, false);
+        return;
+      }
+      const elapsedMs = launchElapsedMs(session) ?? 0;
+      if (elapsedMs >= AGENT_START_CEILING_MS) this.setStartSlow(session, true);
+      const nextLooks = [UNRUN_LINE_LOOK_INTERVAL_MS, launchStartBoundMs(session) - elapsedMs];
+      const quietInMs = (session.lastOutputAt ?? 0) + SHELL_STOPPED_QUIET_MS - Date.now();
+      if (quietInMs > 0) nextLooks.push(quietInMs);
+      lookAgainIn(Math.min(...nextLooks));
+    };
+    lookAgainIn(UNRUN_LINE_FIRST_LOOK_MS - (launchElapsedMs(session) ?? 0));
+  }
+
+  /** Say on `session-changed` that a start is slow, or no longer is (`Session.startSlow`). */
+  private setStartSlow(session: ManagedSession, startSlow: boolean): void {
+    if (Boolean(session.startSlow) === startSlow) return;
+    session.startSlow = startSlow;
+    // A row that has ended or left says nothing of its start, and a push would bring it back.
+    if (session.status !== 'running' || this.registry.get(session.id) !== session) return;
+    this.emit('session-changed', session.id, toSession(session));
   }
 
   /**
@@ -5892,6 +5993,10 @@ export class SessionManager extends EventEmitter {
     if (!this.isAgentAbsenceCandidate(sessionId)) return;
     const session = this.registry.get(sessionId);
     if (!session) return;
+    const elapsedMs = launchElapsedMs(session);
+    if (session.lineWaitOver !== true && typedLineUnseen(session) && elapsedMs !== null && elapsedMs >= UNRUN_LINE_CEILING_MS) {
+      session.unrunLineCeilingPassed = true;
+    }
     if (session.reportsAgentStart !== true && !hasAgentRunEvidence(session)) {
       // This adapter's silence proves nothing, so only the shell's own words
       // make this a failed launch. It retires as usual either way. A launch with a
@@ -6993,13 +7098,34 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
-   * The prompt on the session's screen that automated keys must wait for, or null: one
-   * its CLI reports through no hook (`AgentParser.promptHoldingKeys`). Asked beside
-   * `automatedKeysBlocker`, which reads what main holds, while the screen lives in the
-   * pty host. `settle` is false because nothing is resizing. Never rejects.
+   * True while the session's shell holds no agent yet, so keys typed now would go into
+   * the shell. `launchOwesAgentSign` says it for an agent that reports its start. Any
+   * other (Codex) shows only the typed line running, and a slow shell takes up to
+   * `UNRUN_LINE_CEILING_MS` to run it. A shell whose clear is not recognized never shows
+   * that, so a process under the shell ends the hold too. Where no process can be read
+   * (WSL, an SSH host) the hold ends with the launch's own wait.
+   */
+  private async isShellWithoutAgent(session: ManagedSession): Promise<boolean> {
+    if (!session.agentParser || !typedLineUnseen(session)) return false;
+    const shellPid = session.pty?.pid;
+    const presence = shellPid && this.canTreeJudgeAgent(session)
+      ? agentProcessPresenceOf(await this.listProcesses(), shellPid)
+      : 'unknown';
+    // Asked again: the line can run during the listing.
+    if (presence === 'present' || !typedLineUnseen(session)) return false;
+    return presence === 'absent' || this.isLaunchLinePending(session.id);
+  }
+
+  /**
+   * What automated keys must wait for that main cannot read from its own state, or null:
+   * a shell that has not started the agent (`isShellWithoutAgent`), or a prompt on the
+   * screen its CLI reports through no hook (`AgentParser.promptHoldingKeys`). Asked beside
+   * `automatedKeysBlocker`, which reads what main holds, while the screen and the process
+   * table live in the pty host. `settle` is false because nothing is resizing. Never rejects.
    */
   async automatedKeysScreenBlocker(sessionId: string): Promise<string | null> {
     const session = this.registry.get(sessionId);
+    if (session?.pty && await this.isShellWithoutAgent(session)) return 'the shell has not started the agent';
     const parser = session?.agentParser;
     if (!session?.pty || !parser?.promptHoldingKeys) return null;
     try {

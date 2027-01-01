@@ -291,7 +291,10 @@ describe('SessionManager: why Kangentic may not type into a session', () => {
 
     beforeEach(() => {
       const internals = manager as unknown as { registry: SessionRegistry; host: { getSeedFrame(): Promise<unknown> } };
-      internals.registry.get(SESSION_ID)!.agentParser = { promptHoldingKeys } as unknown as ManagedSession['agentParser'];
+      const session = internals.registry.get(SESSION_ID)!;
+      session.agentParser = { promptHoldingKeys } as unknown as ManagedSession['agentParser'];
+      // The shell ran the line that starts the agent.
+      session.agentOutputAt = Date.now();
       getSeedFrame = vi.spyOn(internals.host, 'getSeedFrame').mockResolvedValue({ frame: 'a PROMPT', barrierOffset: 0 });
     });
 

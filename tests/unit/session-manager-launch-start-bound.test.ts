@@ -45,6 +45,7 @@ vi.mock('../../src/main/analytics/error-reporting', async (importOriginal) => ({
 
 let capturedCallbacks: {
   isAgentAbsenceCandidate?: (sessionId: string) => boolean;
+  isActivityHeld?: (sessionId: string) => boolean;
 } | null = null;
 const requestAgentAbsenceCheck = vi.fn();
 
@@ -68,13 +69,19 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
 });
 
 import { SessionManager } from '../../src/main/pty/session-manager';
+import { SESSION_ID_CAPTURE_CEILING_MS } from '../../src/main/pty/lifecycle/session-id-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
-import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
+import { AGENT_START_CEILING_MS, UNRUN_LINE_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
-import type { AgentParser } from '../../src/shared/types';
+import { reportHandledError } from '../../src/main/analytics/error-reporting';
+import type { AgentParser, Session } from '../../src/shared/types';
 
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
 const SPAWN_GRACE_MS = 30_000;
+/** Mirrors SHELL_STOPPED_QUIET_MS in session-manager.ts (module-private). */
+const STOPPED_QUIET_MS = 60_000;
+/** Mirrors UNRUN_LINE_LOOK_INTERVAL_MS in session-manager.ts (module-private). */
+const LOOK_INTERVAL_MS = 5_000;
 /** Mirrors LATE_LINE_START_GRACE_MS in session-manager.ts (module-private). */
 const LATE_LINE_GRACE_MS = 60_000;
 const NO_SUCH_FILE_OUTPUT = 'zsh: no such file or directory: /opt/claude\r\n';
@@ -87,6 +94,7 @@ describe('SessionManager start bound', () => {
   beforeEach(() => {
     capturedCallbacks = null;
     requestAgentAbsenceCheck.mockClear();
+    vi.mocked(reportHandledError).mockClear();
     resetLaunchReports();
     manager = new SessionManager();
   });
@@ -120,6 +128,7 @@ describe('SessionManager start bound', () => {
       agentParser: {} as unknown as ManagedSession['agentParser'],
       reportsAgentStart: true,
       firstOutputAt: Date.now() - elapsedMs + 1_000,
+      lastOutputAt: Date.now() - elapsedMs + 1_000,
       ...overrides,
     };
     getRegistry().set(base.id, base);
@@ -137,8 +146,17 @@ describe('SessionManager start bound', () => {
       .handleHostEvent({ type: 'outputSeen', sessionId, chunks: 1 });
   }
 
+  /** Both looks a spawn arms for a launch the sweep can judge. */
   function armStartBound(sessionId = 'session-1'): void {
-    (manager as unknown as { armLaunchStartBound(id: string): void }).armLaunchStartBound(sessionId);
+    const armed = manager as unknown as { armLaunchStartBound(id: string): void; armUnrunLineLook(id: string): void };
+    armed.armLaunchStartBound(sessionId);
+    armed.armUnrunLineLook(sessionId);
+  }
+
+  /** The host saw the shell run the typed line, as `AgentOutputTracker` reports it. */
+  function typedLineRan(sessionId = 'session-1'): void {
+    (manager as unknown as { handleHostEvent(event: { type: 'agentOutput'; sessionId: string }): void })
+      .handleHostEvent({ type: 'agentOutput', sessionId });
   }
 
   /** A read the test resolves by hand. */
@@ -326,22 +344,6 @@ describe('SessionManager start bound', () => {
       expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
     });
 
-    it('still judges a line that never ran at the ceiling', async () => {
-      vi.useFakeTimers();
-      seedSession({}, AGENT_START_CEILING_MS - 1);
-      expect(isCandidate()).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(isCandidate()).toBe(true);
-    });
-
-    // The tracker counts its 120 s from the first chunk, so a stamp can land just past
-    // the ceiling, after the look has fired. It must not take back a judgment made there.
-    it('takes no account of a line stamped at or past the ceiling', () => {
-      vi.useFakeTimers();
-      seedSession({ agentOutputAt: Date.now() }, AGENT_START_CEILING_MS);
-      expect(isCandidate()).toBe(true);
-    });
-
     it('is judged on the cause its output names past the ceiling, before its grace ends', async () => {
       const session = await armAndRunLineAt(LATE_LINE_AT_MS);
       await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS + 5_000 - LATE_LINE_AT_MS);
@@ -371,6 +373,313 @@ describe('SessionManager start bound', () => {
       await vi.advanceTimersByTimeAsync(LATE_LINE_GRACE_MS - 1);
 
       expect(session.launchFailureIdentifiedBy).toBe('named_cause');
+    });
+  });
+
+  // A throttled Windows PowerShell echoed the typed line and had not run it at 124 s. The launch
+  // was stopped there, and its one retry started an equally slow shell from zero (#1424).
+  describe('a line the shell has not run yet (DESKTOP-2E, 99 and 9A)', () => {
+    // Past the id ceiling the launch is reported as `id_ceiling` instead, while it still waits.
+    it('ends its longest wait by the session id ceiling', () => {
+      expect(UNRUN_LINE_CEILING_MS + LATE_LINE_GRACE_MS).toBeLessThanOrEqual(SESSION_ID_CAPTURE_CEILING_MS);
+    });
+
+    const PROMPT = 'PS C:\\Users\\dev> ';
+    const TYPED_LINE = 'Clear-Host; & \"C:\\tools\\claude.exe\" --settings \"C:\\project\\settings.json\" \"Fix the slow start. Ready?\"';
+    const BANNER = 'Windows PowerShell\r\nCopyright (C) Microsoft Corporation. All rights reserved.\r\n\r\n';
+    const ECHOED_LINE = `${BANNER}${PROMPT}${TYPED_LINE}`;
+    const QUESTION = '[oh-my-zsh] Would you like to update? [Y/n] ';
+
+    /** What the shell shows, read by the real classifier. */
+    let shown = '';
+
+    function armLaunch(firstOutput: string, overrides: Partial<ManagedSession> = {}): ManagedSession {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      shown = firstOutput;
+      vi.spyOn(manager, 'getLaunchOutput').mockImplementation(async () => shown);
+      const session = seedSession({ firstOutputAt: undefined, lastOutputAt: undefined, typedLineEcho: TYPED_LINE, ...overrides }, 0);
+      if (firstOutput !== '') outputSeen();
+      armStartBound();
+      return session;
+    }
+
+    function show(output: string): void {
+      shown = output;
+      outputSeen();
+    }
+
+    function elapsed(session: ManagedSession): number {
+      return Date.now() - Date.parse(session.startedAt);
+    }
+
+    async function advanceTo(session: ManagedSession, atMs: number): Promise<void> {
+      await vi.advanceTimersByTimeAsync(atMs - elapsed(session));
+    }
+
+    it.each([
+      { label: 'echoed the line', output: ECHOED_LINE },
+      { label: 'printed only its banner', output: BANNER },
+      { label: 'printed nothing', output: '' },
+    ])('keeps the first shell when it $label and runs it at 150 s', async ({ output }) => {
+      const session = armLaunch(output);
+      const agentRan = vi.fn();
+      manager.on('agent-ran', agentRan);
+
+      await advanceTo(session, AGENT_START_CEILING_MS + 4_000);
+      expect(isCandidate()).toBe(false);
+      await advanceTo(session, 150_000);
+      expect(isCandidate()).toBe(false);
+      outputSeen();
+      typedLineRan();
+      await advanceTo(session, 159_000);
+      expect(isCandidate()).toBe(false);
+      session.altScreenEnteredAt = Date.now();
+
+      await advanceTo(session, UNRUN_LINE_CEILING_MS + LATE_LINE_GRACE_MS);
+      expect(session.status).toBe('running');
+      expect(session.pty).not.toBeNull();
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+    });
+
+    it('gives a line that ran at 150 s its own grace, then judges it', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      await advanceTo(session, 150_000);
+      typedLineRan();
+
+      await advanceTo(session, 150_000 + LATE_LINE_GRACE_MS - 1);
+      expect(isCandidate()).toBe(false);
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+      await advanceTo(session, 150_000 + LATE_LINE_GRACE_MS);
+
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it('judges a line that never ran once, at the longer ceiling, and does not retry it', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      await advanceTo(session, UNRUN_LINE_CEILING_MS - 1);
+      expect(isCandidate()).toBe(false);
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+
+      await advanceTo(session, UNRUN_LINE_CEILING_MS);
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+      const neverStarted = vi.fn();
+      manager.on('agent-never-started', neverStarted);
+      manager.retireAgentlessSession('session-1');
+
+      expect(neverStarted).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.mocked(reportHandledError)).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(vi.mocked(reportHandledError).mock.calls[0])).toContain('over_240');
+      expect(JSON.stringify(vi.mocked(reportHandledError).mock.calls[0])).not.toContain('Fix the slow start');
+      expect(await manager.mayRetryLaunch('session-1')).toBe(false);
+    });
+
+    it.each([
+      { label: 'its bare prompt', output: `${BANNER}${PROMPT}` },
+      { label: 'a question', output: QUESTION },
+      { label: 'a question in front of the echoed line', output: `${QUESTION}${TYPED_LINE}` },
+    ])('judges a shell quiet at $label at the ceiling, as before, with its retry', async ({ output }) => {
+      const session = armLaunch(output);
+      await advanceTo(session, AGENT_START_CEILING_MS - 1);
+      expect(isCandidate()).toBe(false);
+      await advanceTo(session, AGENT_START_CEILING_MS);
+
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+      expect(session.startSlow ?? false).toBe(false);
+      manager.retireAgentlessSession('session-1');
+      expect(await manager.mayRetryLaunch('session-1')).toBe(true);
+    });
+
+    it('judges a shell that stops at a question while the line waits, once it has gone quiet', async () => {
+      const session = armLaunch(BANNER);
+      await advanceTo(session, 140_000);
+      show(`${BANNER}${QUESTION}`);
+      await advanceTo(session, 140_000 + STOPPED_QUIET_MS - 1);
+      expect(isCandidate()).toBe(false);
+
+      await advanceTo(session, 140_000 + STOPPED_QUIET_MS + 2 * LOOK_INTERVAL_MS);
+      expect(isCandidate()).toBe(true);
+      expect(requestAgentAbsenceCheck).toHaveBeenCalledTimes(1);
+      expect(session.startSlow).toBe(false);
+    });
+
+    // PowerShell draws its prompt 3 s before it reads the waiting line on a fast computer
+    // (the slow shell probe), so a slow one sits at a bare prompt for far longer.
+    it.each([
+      { label: 'before the ceiling', promptAtMs: 90_000, lineAtMs: 130_000 },
+      { label: 'past it', promptAtMs: 140_000, lineAtMs: 180_000 },
+    ])('keeps a shell that draws its prompt $label and then runs the line', async ({ promptAtMs, lineAtMs }) => {
+      const session = armLaunch(BANNER);
+      await advanceTo(session, promptAtMs);
+      show(`${BANNER}${PROMPT}`);
+      await advanceTo(session, lineAtMs);
+      expect(isCandidate()).toBe(false);
+      outputSeen();
+      typedLineRan();
+
+      await advanceTo(session, lineAtMs + LATE_LINE_GRACE_MS - 1);
+      expect(isCandidate()).toBe(false);
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+    });
+
+    it('keeps waiting once the clear is there with nothing printed after it', async () => {
+      const session = armLaunch(`${ECHOED_LINE}\r\n\x1b[2J\x1b[3J\x1b[H`);
+      await advanceTo(session, AGENT_START_CEILING_MS + 4_000);
+      expect(isCandidate()).toBe(false);
+    });
+
+    it('never takes back a judgment for a line stamped after the wait ended', async () => {
+      const session = armLaunch(`${BANNER}${PROMPT}`);
+      await advanceTo(session, AGENT_START_CEILING_MS);
+      expect(isCandidate()).toBe(true);
+      typedLineRan();
+      expect(isCandidate()).toBe(true);
+    });
+
+    it('takes no account of a line stamped at or past the longer ceiling', () => {
+      vi.useFakeTimers();
+      seedSession({ agentOutputAt: Date.now() }, UNRUN_LINE_CEILING_MS);
+      expect(isCandidate()).toBe(true);
+    });
+
+    it('does not end the wait on a read that never answers or fails', async () => {
+      const session = armLaunch(`${BANNER}${PROMPT}`);
+      const read = vi.spyOn(manager, 'getLaunchOutput').mockImplementation(() => new Promise<string>(() => {}));
+      await advanceTo(session, AGENT_START_CEILING_MS + 4_000);
+      expect(read).toHaveBeenCalled();
+      expect(isCandidate()).toBe(false);
+    });
+
+    it('reads again after a read that failed', async () => {
+      const session = armLaunch(`${BANNER}${PROMPT}`);
+      await advanceTo(session, 109_000);
+      vi.spyOn(manager, 'getLaunchOutput').mockRejectedValueOnce(new Error('host restarting')).mockImplementation(async () => shown);
+      await advanceTo(session, AGENT_START_CEILING_MS);
+      expect(isCandidate()).toBe(true);
+    });
+
+    it('reports a shell that exits while the line waits once, and looks no further', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      await advanceTo(session, 150_000);
+      (manager as unknown as { noteLaunchEnded(row: ManagedSession, exit: { exitCode: number; signal?: number }): void })
+        .noteLaunchEnded(session, { exitCode: 1 });
+      session.pty = null;
+      session.status = 'exited';
+      await advanceTo(session, UNRUN_LINE_CEILING_MS + LATE_LINE_GRACE_MS);
+
+      expect(vi.mocked(reportHandledError)).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(vi.mocked(reportHandledError).mock.calls[0])).toContain('shell_exit');
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+    });
+
+    // The stale-thinking watchdog forces idle after 180 s of silence, inside the longer wait: the
+    // task would read idle, and notify, for an agent that has not started.
+    it('holds the stale-thinking watchdog until the line runs', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      await advanceTo(session, 200_000);
+      expect(capturedCallbacks?.isActivityHeld?.('session-1')).toBe(true);
+      typedLineRan();
+      expect(capturedCallbacks?.isActivityHeld?.('session-1')).toBe(false);
+    });
+
+    it('lets the watchdog go when the wait ends with the line never run', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      await advanceTo(session, UNRUN_LINE_CEILING_MS);
+      expect(capturedCallbacks?.isActivityHeld?.('session-1')).toBe(false);
+    });
+
+    // A column's message waits in the automated keys guard, so it is never typed into the shell.
+    it('holds automated keys for as long as the line has not run', async () => {
+      const session = armLaunch(ECHOED_LINE);
+      Object.assign((manager as unknown as { telemetry: object }).telemetry, {
+        getSessionActivity: () => 'thinking',
+        getOpenWork: () => ({ toolCalls: [] }),
+      });
+      await advanceTo(session, 200_000);
+      expect(manager.automatedKeysBlocker('session-1')).toBe('the agent has not shown it started');
+    });
+
+    // Codex and others report no start, so the sync hold above never applies to them, and a
+    // column's message was typed into the shell about 15 s after the spawn.
+    describe('automated keys for an agent that reports no start', () => {
+      const SHELL_ROW = { pid: 4242, ppid: 1, comm: 'powershell.exe' };
+      const AGENT_ROW = { pid: 4243, ppid: 4242, comm: 'codex.exe' };
+
+      function armSilentAgent(rows: object[], overrides: Partial<ManagedSession> = {}): ManagedSession {
+        const session = armLaunch(ECHOED_LINE, { reportsAgentStart: false, ...overrides });
+        (manager as unknown as { host: { listProcesses: () => Promise<object[]> } }).host.listProcesses = async () => rows;
+        return session;
+      }
+
+      const blocker = (): Promise<string | null> => manager.automatedKeysScreenBlocker('session-1');
+
+      it('holds them until the line runs', async () => {
+        const session = armSilentAgent([SHELL_ROW]);
+        await advanceTo(session, 150_000);
+        expect(await blocker()).toBe('the shell has not started the agent');
+        typedLineRan();
+        expect(await blocker()).toBeNull();
+      });
+
+      it('lets them go when the agent runs in a shell whose line is never seen', async () => {
+        const session = armSilentAgent([SHELL_ROW, AGENT_ROW]);
+        await advanceTo(session, 20_000);
+        expect(await blocker()).toBeNull();
+      });
+
+      it('never lets them into a shell with no agent, even once the wait is over', async () => {
+        const session = armSilentAgent([SHELL_ROW]);
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(await blocker()).toBe('the shell has not started the agent');
+      });
+
+      it('holds them no longer than the wait on an SSH host, where no process can be read', async () => {
+        const session = armSilentAgent([], { hostId: 'host-1' });
+        await advanceTo(session, 150_000);
+        expect(await blocker()).toBe('the shell has not started the agent');
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(await blocker()).toBeNull();
+      });
+    });
+
+    describe('what the card is told', () => {
+      function slowChanges(): Array<boolean | undefined> {
+        const changes: Array<boolean | undefined> = [];
+        manager.on('session-changed', (_sessionId: string, pushed: Session) => { changes.push(pushed.startSlow); });
+        return changes;
+      }
+
+      it('says the start is slow past the ceiling, and takes it back when the line runs', async () => {
+        const session = armLaunch(ECHOED_LINE);
+        const changes = slowChanges();
+        await advanceTo(session, AGENT_START_CEILING_MS - 1);
+        expect(changes).toEqual([]);
+        await advanceTo(session, AGENT_START_CEILING_MS + LOOK_INTERVAL_MS);
+        expect(changes).toEqual([true]);
+        await advanceTo(session, 150_000);
+        typedLineRan();
+        expect(changes).toEqual([true, undefined]);
+      });
+
+      it('takes it back when the agent shows a sign and the line was never seen', async () => {
+        const session = armLaunch(ECHOED_LINE);
+        const changes = slowChanges();
+        await advanceTo(session, 130_000);
+        session.agentHookLineAt = Date.now();
+        await advanceTo(session, 130_000 + LOOK_INTERVAL_MS);
+        expect(changes).toEqual([true, undefined]);
+      });
+
+      it('takes it back when the wait ends', async () => {
+        const session = armLaunch(ECHOED_LINE);
+        const changes = slowChanges();
+        await advanceTo(session, UNRUN_LINE_CEILING_MS);
+        expect(changes).toEqual([true, undefined]);
+      });
     });
   });
 

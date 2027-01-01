@@ -561,6 +561,13 @@ test.describe('agent monitor', () => {
       await expect(page.locator('[data-session-id="sess-working"] [data-testid="monitor-card-usage-model"]'))
         .toHaveText('Opus 5');
 
+      // So is one whose shell has not run its command yet, whatever model the spawn named (#1424).
+      await page.evaluate(() => window.__mockFireMonitorChanged?.((window.__mockMonitorRows ?? []).map((row) => (
+        row.sessionId === 'sess-working' ? Object.assign({}, row, { startSlow: true }) : row
+      ))));
+      await expect(page.locator('[data-session-id="sess-working"] [data-testid="monitor-card-usage"]'))
+        .toHaveText('Starting agent...');
+
       // An agent with no telemetry channel never reports a model, so its card
       // says so in its adapter's words rather than starting forever.
       await page.evaluate(() => window.__mockFireMonitorChanged?.((window.__mockMonitorRows ?? []).map((row) => (

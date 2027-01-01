@@ -14,7 +14,7 @@ import { DESIGNATION_ESCAPE, findSpawnHandoffClear, hasPrintableOutput, stripAns
  * Declared here because both processes use it: `SessionManager` arms its
  * backstop with it, and the launch report reads it as the point past which a
  * person stopping a silent launch has given up (`LAUNCH_ABANDON_MS`). The
- * tracker below scans past it, to `AGENT_START_CEILING_MS`: the overlay has
+ * tracker below scans past it, to `UNRUN_LINE_CEILING_MS`: the overlay has
  * lifted by then, but whether the shell ran the typed line still matters.
  */
 export const AGENT_READY_CEILING_MS = 15_000;
@@ -32,12 +32,27 @@ export const AGENT_READY_CEILING_MS = 15_000;
  * retried while its line was still waiting (Sentry DESKTOP-2E). Two minutes
  * leaves a profile that slow room, and a launch that really failed with no
  * words for it waits that long before its retry. A line the shell ran late in
- * that time gets a grace of its own past it (`launchStartBoundMs`).
+ * that time gets a grace of its own past it (`launchStartBoundMs`), and a shell
+ * that has not run the line gets UNRUN_LINE_CEILING_MS.
  *
- * Declared here because both processes read it: the session manager bounds
- * the sweep's wait with it, and the tracker its scan.
+ * Declared here beside the longer ceiling, which both processes read.
  */
 export const AGENT_START_CEILING_MS = 120_000;
+
+/**
+ * How long a launch may go without its shell running the typed line, unless the
+ * output shows that shell idle or stopped (`shellLineStateOf`). On a throttled
+ * Windows computer a PowerShell still held the line at 124 s, was stopped at
+ * AGENT_START_CEILING_MS, and the retry started an equally slow shell over
+ * (Sentry DESKTOP-2E, DESKTOP-99 and DESKTOP-9A on 0.77.0). Nothing measured
+ * when that line would have run, so 4 minutes is a judgment. It is also the
+ * most that fits: a line that runs at its end still gets
+ * `LATE_LINE_START_GRACE_MS` before `SESSION_ID_CAPTURE_CEILING_MS`.
+ *
+ * Declared here because both processes read it: the session manager bounds
+ * the sweep's wait with it, and the tracker below its scan.
+ */
+export const UNRUN_LINE_CEILING_MS = 240_000;
 
 interface AgentOutputState {
   /** New printable text has arrived: the shell's prompt or its banner. */
@@ -46,7 +61,7 @@ interface AgentOutputState {
   handoffSeen: boolean;
   /** A partial escape sequence held over from the previous chunk. */
   carry: string;
-  /** When the first chunk arrived, for the AGENT_START_CEILING_MS bound. */
+  /** When the first chunk arrived, for the UNRUN_LINE_CEILING_MS bound. */
   startedAt: number;
 }
 
@@ -83,13 +98,13 @@ function hasVisibleText(text: string): boolean {
  * It fires the session manager's `agentOutputAt` too, which the launch report
  * reads as the shell having run the typed line (`typed_line_ran`,
  * `shell_printed=after_launch`). So it keeps scanning past the overlay's
- * AGENT_READY_CEILING_MS, to AGENT_START_CEILING_MS: a Windows PowerShell 5.1
+ * AGENT_READY_CEILING_MS, to UNRUN_LINE_CEILING_MS: a Windows PowerShell 5.1
  * held 20 s by its profile ran a launch's line at 23.4 s, and a scan that
  * stopped at 15 s reported every such launch as never having run its line, a
  * retry that worked included (Sentry DESKTOP-2E). The overlay is unaffected: it
  * lifted at its own ceiling, and `markAgentReady` lifts it once.
  *
- * Holds per-session state only until it fires or AGENT_START_CEILING_MS has
+ * Holds per-session state only until it fires or UNRUN_LINE_CEILING_MS has
  * passed since the session's first chunk. Call `removeSession()` when a
  * session is dropped and `clear()` on shutdown.
  */
@@ -101,7 +116,7 @@ export class AgentOutputTracker {
   /**
    * Feed a fresh PTY chunk. Returns true at most once per session: on the
    * chunk where visible text first follows the handoff clear, inside
-   * AGENT_START_CEILING_MS.
+   * UNRUN_LINE_CEILING_MS.
    */
   consume(sessionId: string, data: string): boolean {
     if (this.finished.has(sessionId)) return false;
@@ -110,9 +125,9 @@ export class AgentOutputTracker {
       state = { shellTextSeen: false, handoffSeen: false, carry: '', startedAt: Date.now() };
       this.states.set(sessionId, state);
     }
-    // Past the start ceiling the launch is judged whatever this decides, so
+    // Past the longer ceiling the launch is judged whatever this decides, so
     // stop scanning every chunk for a session that will never show the handoff.
-    if (Date.now() - state.startedAt > AGENT_START_CEILING_MS) {
+    if (Date.now() - state.startedAt > UNRUN_LINE_CEILING_MS) {
       this.finish(sessionId);
       return false;
     }

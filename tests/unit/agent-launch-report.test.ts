@@ -72,7 +72,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
-import { launchOutputDetailTags, missingProgramOf, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
+import { launchOutputDetailTags, missingProgramOf, otherFromOf, shellAtBarePrompt, shellLineStateOf, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
 import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
@@ -2070,6 +2070,57 @@ describe('reportSessionLaunchFailure', () => {
       });
     });
 
+    // Sentry DESKTOP-2E on 0.77.0 (#1424): a shell that may still run the typed line is waited on
+    // past two minutes, and one that stopped short of it is not.
+    describe('shellLineStateOf', () => {
+      // Windows PowerShell 5.1 with a 150 s profile (scripts/probe-powershell-slow-shell-typed-line.js),
+      // its folder replaced: the prompt came 3.4 s before the first key of the line was echoed.
+      const HELD_POWERSHELL = '\x1b[?9001h\x1b[?1004h';
+      const POWERSHELL_PROMPT_DRAWN = '\x1b[?25l\x1b[2J\x1b[m\x1b[HPS C:\\Users\\dev\\project>\x1b[1C\x1b]0;powershell.exe\x07\x1b[?25h';
+      const FIRST_KEY_ECHOED = '\x1b[?25l\x1b[93mC\x1b[?25h';
+      const WINDOWS_LINE = 'Clear-Host; & "C:\\Users\\dev\\claude.exe" --session-id x "Is the export button on the invoices page broken? Say what changed and why it broke"';
+
+      /** The line echoed after a prompt, cut into rows the width a terminal wrapped it to. */
+      function echoedOver(columns: number, typedLine: string): string {
+        const drawn = `PS C:\\Users\\dev> ${typedLine}`;
+        const rows: string[] = [];
+        for (let at = 0; at < drawn.length; at += columns) rows.push(drawn.slice(at, at + columns));
+        return rows.join('\r\n');
+      }
+
+      it.each([
+        ['nothing printed', '', 'waiting'],
+        ['a PowerShell busy in its profile', HELD_POWERSHELL, 'waiting'],
+        ['a banner', 'Windows PowerShell\r\nCopyright (C) Microsoft Corporation. All rights reserved.\r\n\r\n', 'waiting'],
+        ['startup files stopped at a percentage', launchCaptures.zshProgress, 'waiting'],
+        ['the line echoed before the prompt', launchCaptures.zshStartupHung, 'waiting'],
+        ['the first key of the line echoed', HELD_POWERSHELL + POWERSHELL_PROMPT_DRAWN + FIRST_KEY_ECHOED, 'waiting'],
+        ['a handoff with nothing after it', launchCaptures.wrappedBashHolding, 'waiting'],
+        ['an agent at a question of its own', launchCaptures.bashBypassWarningWaiting, 'waiting'],
+        ['a bare PowerShell prompt', HELD_POWERSHELL + POWERSHELL_PROMPT_DRAWN, 'stopped'],
+        ['a question', launchCaptures.zshQuestionKeepsWaiting, 'stopped'],
+        ['a question in front of the echoed line', launchCaptures.zshQuestionThenTypedLine, 'stopped'],
+        ['a question under the echoed line', launchCaptures.zshQuestionAfterTypedLine, 'stopped'],
+        ['a line PowerShell 7 refused', launchCaptures.pwsh7ParseRefused, 'stopped'],
+        ['a line Windows PowerShell refused', launchCaptures.powershell51ParseRefused, 'stopped'],
+      ])('reads %s', (_name, output, state) => {
+        expect(shellLineStateOf(output)).toBe(state);
+      });
+
+      // A wrapped row ends wherever the terminal cut it, here on the prompt\'s own question mark.
+      // Red-green: drop `typedLineEcho` from the call and the row reads as the shell\'s question.
+      it('reads a line that wraps on its own question mark as the line, not a question', () => {
+        const upToTheQuestion = WINDOWS_LINE.slice(0, WINDOWS_LINE.indexOf('?') + 1);
+        const output = echoedOver(60, upToTheQuestion);
+        expect(shellLineStateOf(output)).toBe('stopped');
+        expect(shellLineStateOf(output, WINDOWS_LINE)).toBe('waiting');
+      });
+
+      it('still reads a question asked under a wrapped line', () => {
+        expect(shellLineStateOf(`${echoedOver(60, WINDOWS_LINE)}\r\nUpdate the profile now? `, WINDOWS_LINE)).toBe('stopped');
+      });
+    });
+
     // Sentry DESKTOP-2J and 2E on 0.72.0: every cmd launch read `unknown` by `no_echo`, so one whose agent had
     // left and one still running read the same. cmd under ConPTY, in each way its echo survives `cls`.
     describe('a cmd launch', () => {
@@ -2497,6 +2548,33 @@ describe('typed_line_s on a launch report (DESKTOP-2E on 0.74.0)', () => {
     reportSessionLaunchFailure({ session: session({ startedAt, agentOutputAt }), stage: 'never_started', readOutput: null });
 
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', typed_line_s: expected });
+  });
+
+  // The bound moved to four minutes for a line that never ran (#1424), and `session_age_s` reads
+  // every launch from one minute to five as one value.
+  it.each([
+    { waitedMs: 100_000, expected: 'under_120' },
+    { waitedMs: 124_000, expected: '120_150' },
+    { waitedMs: 170_000, expected: '150_180' },
+    { waitedMs: 200_000, expected: '180_240' },
+    { waitedMs: 241_000, expected: 'over_240' },
+  ])('says a launch judged after $waitedMs ms waited $expected', ({ waitedMs, expected }) => {
+    reportSessionLaunchFailure({
+      session: session({ startedAt: new Date(Date.now() - waitedMs).toISOString() }), stage: 'never_started', readOutput: null,
+    });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_wait_s: expected });
+  });
+
+  it('sends none of the line the terminal echoed', async () => {
+    const typedLineEcho = 'Clear-Host; claude "the private prompt of a task"';
+    reportSessionLaunchFailure({
+      session: session({ startedAt, typedLineEcho }), stage: 'never_started', readOutput: async () => `PS C:\\Users\\dev> ${typedLineEcho}`,
+    });
+    await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ newest_line: 'typed_line' });
+    expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('private prompt');
   });
 });
 
